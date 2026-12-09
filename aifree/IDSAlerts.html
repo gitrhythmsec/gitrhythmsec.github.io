@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <title>IDS Research</title>
+        <link rel="stylesheet" href="./style.css">
+    </head>
+    <body>
+        <div class="body">
+            <div id="nav1">
+                <a href="index.html">Go home</a>
+            </div>
+            <div class="content">
+                <h1>IDS Research</h1>
+                <p>I am looking at how Suricata detects potential threats by manually triggering alerts. Currently, I am able to throw a few P1, P2, and P3 alerts by simply including strings in the header, then cURLing any given website.</p><br>
+                <p>Basically, Suricata watches for successful connections with specific data in the headers. The key there is that the connection is successful. I was researching spinning up a server that blindly accepts connections regardless of headers or anything (great idea, I know), and seeing if that causes an alert to trigger.</p><br>
+                <p>I wondered if the site, IP, or anything else mattered, so I tried using cURL on major sites such as Google, Amazon, and eBay. Surprisingly to me, that was enough to trigger the alert! I found eBay to be the best, it only returned one line with a 403 error, not a ton of extra stuff to clutter the terminal.</p><br>
+                <p>I was running into issues with alerts getting missed, which lead me down a rabbit hole of seeing why Suricata had so many dropped packets. Once I fixed the worker ring size, every alert would trigger. That fix greatly improved my results with missing alerts here. Read more about the fix <a href="/quick-bits/suricata-capture-ring-zero-drops/" target="_blank">in the Quick Bit!</a></p><br>
+                <p>I know these aren't perfect, but once one works, I save it and move on. Below is a table of the known triggers. My Suricata rules are pretty out-of-the-box still, so these triggers should work if the top rules are installed and these have not been specifically removed.</p>
+                <center>
+                    <table> <!-- Ok so priority 1 to 3, not sure how to sort from there, see where it goes. -->
+                        <tr>
+                            <th>Alert Level</th>
+                            <th>Description</th>
+                            <th>Trigger</th>
+                        </tr>
+                        <tr>
+                            <td>P1</td>
+                            <td>Steam User Agent Detected</td>
+                            <td>curl -X GET -H "user-agent: Valve/Steam HTTP Client" -f http://www.ebay.com</td>
+                        </tr>
+                        <tr>
+                            <td>P1</td>
+                            <td>Suspicious header - "WORKED"</td>
+                            <td>curl -H "http.user\_agent" -A "WORKED" -fk http://www.ebay.com</td>
+                        </tr>
+                        <tr>
+                            <td>P1</td>
+                            <td>Likely Malware - "MacShield"</td>
+                            <td>curl -H "http.user\_agent" -A "MacShield" -H "Mac" -fk http://www.ebay.com</td>
+                        </tr>
+                        <tr>
+                            <td>P1</td>
+                            <td>Feebs.kw Worm User Agent</td>
+                            <td>curl -A "Mozilla/4.7 \[en] (WinNT; U)" -H "http.user\_agent" -fk http://www.ebay.com</td>
+                        </tr>
+                        <tr>
+                            <td>P2</td>
+                            <td>Suspicious User Agent - DxD</td>
+                            <td>curl -A "DxD" -H "http.user\_agent" -fk http://www.ebay.com </td>
+                        </tr>
+                        <tr>
+                            <td>P2</td>
+                            <td>Meterpreter Default Agent</td>
+                            <td>curl -H "http.user\_agent" -A "Mozilla/4.0 (compatible; MSIE 6.1; Windows NT)" -fk http://www.ebay.com</td>
+                        </tr>
+                        <tr>
+                            <td>P3</td>
+                            <td>Bee Movie Easter Egg (lol)</td>
+                            <td>curl -H "http.user\_agent" -A "BeeMovie/1.0" -fk "http://www.ebay.com"</td>
+                        </tr>
+                    </table>
+                </center>
+                <br><br>
+                <p>Read my full research work and notes <a href="./suricataAlerts.md" target="_blank">here! ^</a></p>
+            </div>
+        </div>
+    </body>
+</html>
