@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>What Can I Learn from Two Goodwill Routers? - Articles - Colton H.</title>
+    <meta name="author" content="Colton H.">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <nav aria-label="Main navigation">
+        <details class="mobile-nav">
+            <summary><span aria-hidden="true">☰</span> Menu</summary>
+            <div class="nav-links"><a href="/">Home</a><a href="/about/">About</a><a href="/projects/">Projects</a><a href="/homelab/">Homelab</a><a href="/articles/">Articles</a><a href="/quick-bits/">Quick Bits</a><a href="/papers/">Papers</a><a href="/contact/">Contact</a><a href="/aifree/">AI Free</a></div>
+        </details>
+        <div class="desktop-nav nav-links"><a href="/">Home</a><a href="/about/">About</a><a href="/projects/">Projects</a><a href="/homelab/">Homelab</a><a href="/articles/">Articles</a><a href="/quick-bits/">Quick Bits</a><a href="/papers/">Papers</a><a href="/contact/">Contact</a><a href="/aifree/">AI Free</a></div>
+    </nav>
+    <main class="article-page">
+        <p><a href="/articles/">Back to Articles</a></p>
+        <article>
+            <header class="article-header">
+                <p class="paper-card__category">Security / Embedded Systems / Networking</p>
+                <h1>What Can I Learn from Two Goodwill Routers?</h1>
+                <p class="paper-card__meta"><span>By Colton H.</span><time datetime="2026-12-09">December 9, 2026</time></p>
+            </header>
+            <section aria-labelledby="introduction">
+                <h2 id="introduction">Introduction</h2>
+                <p>I occasionally stop by Goodwill to see what interesting pieces of technology I can find. Most of the time, I leave empty-handed, but every once in a while, I find something that looks like it could make for a fun afternoon of research. This time, I ended up with two Apple AirPort Extreme base stations.</p>
+                <p>I didn't necessarily need two more routers, especially considering how many I already have, but I was curious about Apple's implementation of networking hardware. What services were running on these devices? How did Apple's proprietary management software communicate with them? Were there any interesting security weaknesses? Could I find a use for them in my homelab?</p>
+                <p>What started as investigating two old routers eventually turned into an exploration of SNMP, embedded systems, network management protocols, and packet analysis. It also gave me an excuse to finally use a piece of hardware I purchased at DEFCON.</p>
+            </section>
+            <section aria-labelledby="identifying-the-hardware">
+                <h2 id="identifying-the-hardware">What Did I Actually Buy?</h2>
+                <p>Both devices were fifth-generation Apple AirPort Extreme base stations, model A1408. Although the hardware was identical, the devices had different firmware versions and existing configurations.</p>
+                <div class="table-scroll" role="region" aria-label="AirPort hardware and configuration comparison" tabindex="0">
+                    <table>
+                        <thead><tr><th scope="col">Property</th><th scope="col">AirPort #1</th><th scope="col">AirPort #2</th></tr></thead>
+                        <tbody>
+                            <tr><th scope="row">Model</th><td>A1408</td><td>A1408</td></tr>
+                            <tr><th scope="row">Base station name</th><td>Bed Extender</td><td>Kraft</td></tr>
+                            <tr><th scope="row">Firmware</th><td>7.6.7</td><td>7.6</td></tr>
+                            <tr><th scope="row">Firmware build</th><td>76700.5</td><td>76000.14</td></tr>
+                            <tr><th scope="row">Network mode</th><td>Bridge</td><td>Router</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>The fact that both devices had different firmware versions was particularly interesting. Having two pieces of identical hardware with different software and configurations gave me an opportunity to compare their behavior.</p>
+                <p>Rather than immediately factory-resetting the devices, I decided to investigate their existing configurations. All testing was performed against hardware I owned, with the more involved experiments conducted on an isolated network.</p>
+            </section>
+            <section aria-labelledby="network-services">
+                <h2 id="network-services">Exploring the Network Services</h2>
+                <p>I started with some fairly standard network reconnaissance using Nmap, tcpdump, and multicast DNS discovery.</p>
+                <p>One of the first things I noticed was how quiet the devices were. I monitored traffic from the first AirPort for several minutes and saw very little beyond ordinary network activity. There was no obvious continuous stream of connections to external services.</p>
+                <p>The second AirPort was configured as a router, which gave me an opportunity to investigate differences between its LAN and WAN interfaces.</p>
+                <p>A full TCP port scan from the LAN side produced the following results:</p>
+                <div class="table-scroll" role="region" aria-label="Observed TCP services" tabindex="0">
+                    <table>
+                        <thead><tr><th scope="col">Port</th><th scope="col">Observed service</th></tr></thead>
+                        <tbody>
+                            <tr><td>TCP 53</td><td>DNS</td></tr>
+                            <tr><td>TCP 5009</td><td>Apple AirPort administration</td></tr>
+                            <tr><td>TCP 10000</td><td>Unidentified service</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>Of the 65,535 TCP ports tested, only three were open, with the remaining 65,532 reported as closed.</p>
+                <p>Nmap was able to identify the Apple administration service, but the service running on TCP 10000 remained unclear. The operating system fingerprint was also inconclusive, suggesting either a NetBSD-based Apple implementation or QNX.</p>
+                <p>This was another reminder not to take automated service identification as fact. Nmap can provide an excellent starting point for an investigation, but a suggested service name or operating system is not necessarily proof of what is running underneath.</p>
+                <p>The difference in accessibility between the LAN and WAN interfaces was also interesting. Management services that were reachable from the LAN appeared filtered when tested from the WAN side. This demonstrated the practical importance of which side of a network boundary an investigation is conducted from.</p>
+                <p>I followed the TCP scans with UDP testing. Several expected networking services appeared, including multicast DNS and NAT-PMP, but one service caught my attention: SNMP.</p>
+            </section>
+            <section aria-labelledby="snmp">
+                <h2 id="snmp">A Rabbit Hole Called SNMP</h2>
+                <p>SNMP stands for Simple Network Management Protocol. It is commonly used by network administrators to monitor infrastructure such as routers, switches, servers, and printers.</p>
+                <p>Rather than manually logging into hundreds of devices to check their status, administrators can use SNMP to collect information such as interface utilization, uptime, errors, and other operational statistics.</p>
+                <p>I was familiar with the general purpose of SNMP, but I had not spent much time actually examining the information it could provide.</p>
+                <p>The AirPort responded to SNMPv1 requests using a common default community string. I was able to retrieve a surprising amount of information without knowing the administrator password.</p>
+                <p>The resulting output was 477 lines long.</p>
+                <p>Some of the information included:</p>
+                <ul>
+                    <li>System identification and uptime.</li>
+                    <li>Internal network interfaces.</li>
+                    <li>Interface speeds and operational states.</li>
+                    <li>IP addressing and routing information.</li>
+                    <li>ARP table entries.</li>
+                    <li>Traffic and error counters.</li>
+                    <li>UDP socket information.</li>
+                </ul>
+                <p>The device reported nine internal interfaces, including Ethernet, wireless, loopback, PPPoE, and bridge interfaces.</p>
+                <p>Seeing the internal network structure was particularly interesting. From the outside, the AirPort is just a little white box with a few Ethernet ports. Through SNMP, I could begin to understand how the device represented its networking components internally.</p>
+                <p>I also captured the SNMP exchange for further analysis. The resulting PCAP contained 960 packets, consisting of 480 requests and 480 responses.</p>
+                <p>Because SNMPv1 does not encrypt its messages, the community string and returned management information were visible in the capture.</p>
+                <p>This was a useful demonstration of why management-plane security matters. Even without administrative access, a poorly protected monitoring service can disclose a considerable amount of information about a device and its surrounding network.</p>
+                <p>I did not establish write access through SNMP, nor did I obtain administrator credentials through the protocol. The confirmed finding was information disclosure through weak, legacy management access controls.</p>
+            </section>
+            <section aria-labelledby="counter-anomaly">
+                <h2 id="counter-anomaly">Did This Router Really Send Four Billion Packets?</h2>
+                <p>While looking through the SNMP output, I noticed something strange.</p>
+                <p>Two interface counters reported the following values:</p>
+                <pre tabindex="0"><code>4294967104
+4294967103</code></pre>
+                <p>Those are some impressively large numbers for a router that had been running for a relatively short period.</p>
+                <p>However, having spent some time working with C and studying memory representation, those numbers looked familiar.</p>
+                <p>The maximum value of an unsigned 32-bit integer is:</p>
+                <pre tabindex="0"><code>2^32 - 1 = 4,294,967,295</code></pre>
+                <p>Both reported values were extremely close to that limit.</p>
+                <p>This raised the possibility that the device was experiencing an integer-handling or counter-accounting issue. A negative value represented as an unsigned 32-bit integer can appear as an unexpectedly large positive number.</p>
+                <p>For example, under 32-bit modular arithmetic, the value <code>-192</code> corresponds to <code>4294967104</code>.</p>
+                <p>I cannot confirm the cause without examining the firmware responsible for maintaining those counters. It could be an underflow, a conversion error, or another issue with how the statistics are collected.</p>
+                <p>Regardless, it was interesting to encounter something in a physical networking device that reminded me of concepts I had studied in programming.</p>
+                <p>It also demonstrated why monitoring data should not always be taken at face value.</p>
+            </section>
+            <section aria-labelledby="authentication">
+                <h2 id="authentication">Investigating Authentication</h2>
+                <p>I was also curious about how the AirPorts handled administrative authentication.</p>
+                <p>The first device retained a weak administrator password, which I was able to recover during controlled testing. The second device, however, proved considerably more stubborn.</p>
+                <p>Several attempts to investigate its authentication behavior ended unexpectedly with PostgreSQL character-encoding errors originating from my testing environment.</p>
+                <p>After examining the errors, the issue appeared to involve invalid UTF-8 data being processed by Metasploit's database integration. This was a problem with the testing software rather than evidence of the AirPort crashing or otherwise behaving unexpectedly.</p>
+                <p>This part of the investigation was a good exercise in separating target behavior from problems introduced by my own tools.</p>
+                <p>The administrator password for the second AirPort remained unknown at the conclusion of this investigation.</p>
+            </section>
+            <section aria-labelledby="packet-squirrel">
+                <h2 id="packet-squirrel">Finally Using My Packet Squirrel</h2>
+                <p>At DEFCON, I purchased a Hak5 Packet Squirrel Mark II. It was somewhat of an impulse purchase, and until this investigation, I hadn't really found a reason to use it.</p>
+                <p>The Packet Squirrel is a small, programmable network appliance with two Ethernet ports, USB storage support, and a Linux-based operating system. Among other things, it can be used to observe traffic passing through a network connection.</p>
+                <p>I already use switch-port mirroring to provide traffic to my Suricata IDS, but the Packet Squirrel gave me an opportunity to experiment with a different method of collecting network traffic.</p>
+                <p>After connecting to its management interface, I spent some time exploring the underlying OpenWrt installation.</p>
+                <p>The device has a MediaTek MIPS processor, approximately 56 MB of usable system memory, and a relatively small amount of internal flash storage. Fortunately, it already had tcpdump installed, and my USB drive provided plenty of space for packet captures.</p>
+                <p>Before connecting the AirPorts, I wanted to make sure the capture process worked.</p>
+                <p>I generated ICMP traffic between my computer and the Packet Squirrel and recorded a small PCAP.</p>
+                <p>The results were:</p>
+                <pre tabindex="0"><code>20 packets captured
+20 packets received by filter
+0 packets dropped by kernel</code></pre>
+                <p>Reading the resulting file confirmed that both the ICMP echo requests and replies had been recorded successfully.</p>
+                <p>With the initial test completed, I could finally put the Packet Squirrel to work investigating communications between the two AirPorts.</p>
+            </section>
+            <section aria-labelledby="airports-meet">
+                <h2 id="airports-meet">What Happens When Two Apple AirPorts Meet?</h2>
+                <p>One of the things I was curious about was whether two Apple networking devices would automatically recognize or communicate with one another when connected.</p>
+                <p>I established an isolated network using the two AirPorts and placed the Packet Squirrel between them to observe their communications.</p>
+                <p>Since one device was configured as a router and the other as a bridge, I expected some ordinary network initialization traffic. However, I was interested in seeing whether there would also be Apple-specific communications.</p>
+                <p>I collected two baseline packet captures:</p>
+                <div class="table-scroll" role="region" aria-label="Device-to-device capture summary" tabindex="0">
+                    <table>
+                        <thead><tr><th scope="col">Capture</th><th scope="col">Duration</th><th scope="col">Packets</th></tr></thead>
+                        <tbody>
+                            <tr><td>Initial experiment</td><td>6 minutes, 47 seconds</td><td>330</td></tr>
+                            <tr><td>Extended experiment</td><td>1 hour, 25 seconds</td><td>1,524</td></tr>
+                            <tr><th scope="row">Total</th><td>Approximately 67 minutes</td><td>1,854</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>Both captures contained DHCP negotiation, ARP, multicast DNS, and other ordinary network traffic.</p>
+                <p>The first AirPort successfully obtained an IP address from the second AirPort, which also confirmed that traffic was passing through the Packet Squirrel.</p>
+                <p>I found several Bonjour service types advertised by the devices:</p>
+                <ul>
+                    <li><code>_airport._tcp</code></li>
+                    <li><code>_acp-sync._tcp</code></li>
+                    <li><code>_sleep-proxy._udp</code></li>
+                    <li><code>_device-info._tcp</code></li>
+                </ul>
+                <p>The configuration synchronization-related advertisement was particularly interesting, given my original question about how the two devices might interact.</p>
+                <p>However, discovering a service is not the same as establishing a connection to it.</p>
+                <p>Neither baseline capture contained any TCP packets. I did not observe an administrative session, configuration synchronization session, or evidence that connecting two AirPorts automatically established administrative trust between them.</p>
+            </section>
+            <section aria-labelledby="time-sync">
+                <h2 id="time-sync">An Hour of Asking Apple What Time It Is</h2>
+                <p>The most persistent activity in the captures was, somewhat disappointingly, DNS.</p>
+                <p>Across the two experiments, I recorded 921 DNS packets. The queries were all attempting to resolve the same hostname:</p>
+                <pre tabindex="0"><code>time.apple.com</code></pre>
+                <p>Because the experimental network was isolated from the internet, the DNS server repeatedly returned <code>SERVFAIL</code> responses.</p>
+                <p>During the extended capture alone, the AirPort made 420 DNS queries attempting to resolve Apple's time server.</p>
+                <p>What I found particularly interesting was that there were no actual NTP packets in either capture. The device was repeatedly attempting to locate the time server but never reached the stage of exchanging time synchronization messages.</p>
+                <p>This distinction matters. Looking at the hostname alone might lead someone to conclude that the device was repeatedly synchronizing its clock. The packet-level evidence showed that it was only attempting to resolve the server's address.</p>
+                <p>This also raised some interesting questions about how legacy embedded devices handle external service dependencies and how their software processes time information.</p>
+                <p>Those questions will have to wait for another investigation.</p>
+            </section>
+            <section aria-labelledby="conclusion">
+                <h2 id="conclusion">What Did I Actually Accomplish?</h2>
+                <p>Although I didn't discover some spectacular zero-day vulnerability in an old Apple router, this investigation was far from unsuccessful.</p>
+                <p>I identified and compared two legacy networking devices, explored their network-facing services, examined their management-plane security, investigated unusual integer representations, and collected traffic using a dedicated inline network appliance.</p>
+                <p>Between the SNMP investigation and the two device-to-device baseline experiments, I collected 2,814 packets across three PCAP files.</p>
+                <p>More importantly, I was able to use multiple sources of evidence to investigate the devices rather than relying entirely on the output of a single tool.</p>
+                <p>The research also gave me several ideas for future projects, including writing my own software to analyze SNMP packet captures and exploring embedded-device firmware.</p>
+                <p>I have always been interested in lower-level programming, assembly, and malware analysis, so firmware reverse engineering seems like a natural progression from investigating the network-facing behavior of these devices.</p>
+                <p>For now, I would like to preserve the AirPorts and eventually repurpose them in my homelab. I have plenty of other inexpensive networking equipment that would make suitable candidates for more invasive hardware experimentation.</p>
+                <p>As it turns out, two old routers from Goodwill can provide quite a bit of entertainment and education.</p>
+                <p>Thank you for reading!</p>
+            </section>
+        </article>
+        <p><a href="/articles/">Back to Articles</a></p>
+    </main>
+</body>
+</html>

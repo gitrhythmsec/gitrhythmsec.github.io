@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>My Goodwill Router Was Giving Away Its Network Configuration - Quick Bits - Colton H.</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <nav aria-label="Main navigation">
+        <details class="mobile-nav">
+            <summary><span aria-hidden="true">☰</span> Menu</summary>
+            <div class="nav-links"><a href="/">Home</a><a href="/about/">About</a><a href="/projects/">Projects</a><a href="/homelab/">Homelab</a><a href="/articles/">Articles</a><a href="/quick-bits/">Quick Bits</a><a href="/papers/">Papers</a><a href="/contact/">Contact</a><a href="/aifree/">AI Free</a></div>
+        </details>
+        <div class="desktop-nav nav-links"><a href="/">Home</a><a href="/about/">About</a><a href="/projects/">Projects</a><a href="/homelab/">Homelab</a><a href="/articles/">Articles</a><a href="/quick-bits/">Quick Bits</a><a href="/papers/">Papers</a><a href="/contact/">Contact</a><a href="/aifree/">AI Free</a></div>
+    </nav>
+    <main class="article-page">
+        <p><a href="/quick-bits/">Back to Quick Bits</a></p>
+        <article>
+            <header class="article-header">
+                <p class="paper-card__category">Security / Networking / SNMP</p>
+                <h1>My Goodwill Router Was Giving Away Its Network Configuration</h1>
+                <p class="paper-card__meta"><span>Status: Informational</span><time datetime="2026-12-01">December 1, 2026</time></p>
+            </header>
+            <section aria-labelledby="what-i-saw">
+                <h2 id="what-i-saw">What I Saw</h2>
+                <p>While investigating two Apple AirPort Extreme base stations I picked up at Goodwill, I ran a UDP service scan against the second AirPort from its local network. This particular device was an A1408 running firmware 7.6, and I hadn't obtained access to its administration interface.</p>
+                <p>Among the usual network services, Nmap identified SNMP on UDP port 161. I knew SNMP was used to monitor network equipment, but I was curious how much information an old consumer router would actually provide.</p>
+                <p>As it turns out, quite a bit!</p>
+            </section>
+            <section aria-labelledby="investigation">
+                <h2 id="investigation">Investigation</h2>
+                <p>SNMP (Simple Network Management Protocol) is used to collect operational information from devices such as routers, switches, servers, and printers. A management system can use it to monitor interface status, traffic counters, uptime, and other statistics without someone having to log into every device individually.</p>
+                <p>Individual pieces of information are identified by object identifiers (OIDs). These are hierarchical numerical identifiers, while Management Information Base (MIB) definitions describe what the managed objects represent and how their values should be interpreted.</p>
+                <p>Older versions of SNMP use a community string as a form of access control. The AirPort accepted a commonly used default community string for read access. I collected the returned information and recorded the exchange in a PCAP for later analysis.</p>
+                <p>The amount of information returned was much more than I expected:</p>
+                <div class="table-scroll" role="region" aria-label="SNMP investigation results" tabindex="0">
+                    <table>
+                        <thead><tr><th scope="col">Observation</th><th scope="col">Result</th></tr></thead>
+                        <tbody>
+                            <tr><td>SNMP version observed</td><td>SNMPv1</td></tr>
+                            <tr><td>Lines of collected output</td><td>477</td></tr>
+                            <tr><td>Internal interfaces reported</td><td>9</td></tr>
+                            <tr><td>SNMP GetNext requests captured</td><td>480</td></tr>
+                            <tr><td>SNMP response packets captured</td><td>480</td></tr>
+                            <tr><td>Total packets in PCAP</td><td>960</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>The returned data included the device's system description, uptime, interface names and status, IP addressing, routing and ARP tables, UDP socket information, and traffic statistics. The nine interfaces included Ethernet, wireless, loopback, PPPoE, and bridge interfaces. I could see considerably more of the internal network structure than I could by looking at the physical Ethernet ports.</p>
+                <p>One particularly interesting detail was that some of the traffic counters appeared unusually large. Those deserve their own investigation, since the values alone don't establish whether the device has a counter-handling bug.</p>
+                <p>Looking at the packet capture also confirmed another limitation of SNMPv1: the community string and management data were present without encryption. A device with access to that traffic could read them without needing to decrypt anything.</p>
+            </section>
+            <section aria-labelledby="what-it-turned-out-to-be">
+                <h2 id="what-it-turned-out-to-be">What It Turned Out to Be</h2>
+                <p>The AirPort exposed a legacy management service that allowed read access to internal network and operational information using a default community string. I was able to retrieve that information independently of the normal administrator login.</p>
+                <p>This doesn't mean I had full control over the router. I did not establish SNMP write access, recover the administrator password through SNMP, or demonstrate that the service was accessible from the internet. The finding applies to this device in its existing configuration, as tested from its LAN. Since I bought it secondhand, I also cannot say whether the SNMP configuration represented Apple's factory defaults.</p>
+            </section>
+            <section aria-labelledby="why-it-mattered">
+                <h2 id="why-it-mattered">Why It Mattered</h2>
+                <p>This was a great practical example of management-plane security. A monitoring service can be useful and still expose information that should only be available to authorized administrators. On a larger network, information about interfaces, routes, and neighboring devices could reveal quite a bit about the infrastructure.</p>
+                <p>For equipment that needs SNMP, I would prefer SNMPv3 with authentication and privacy enabled, restrict access to authorized monitoring systems, and keep management traffic on a dedicated network where possible. If the equipment doesn't need SNMP, disabling it is the simpler option. On legacy hardware that cannot support appropriate controls, isolation or replacement may be more practical.</p>
+                <p>I went into this investigation expecting to learn more about old Apple networking equipment. I ended up with a much better understanding of how network monitoring works and why even read-only management access deserves attention.</p>
+            </section>
+        </article>
+        <p><a href="/quick-bits/">Back to Quick Bits</a></p>
+    </main>
+</body>
+</html>

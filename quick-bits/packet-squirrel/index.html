@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Finally Using My Packet Squirrel - Quick Bits - Colton H.</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <nav aria-label="Main navigation">
+        <details class="mobile-nav">
+            <summary><span aria-hidden="true">☰</span> Menu</summary>
+            <div class="nav-links"><a href="/">Home</a><a href="/about/">About</a><a href="/projects/">Projects</a><a href="/homelab/">Homelab</a><a href="/articles/">Articles</a><a href="/quick-bits/">Quick Bits</a><a href="/papers/">Papers</a><a href="/contact/">Contact</a><a href="/aifree/">AI Free</a></div>
+        </details>
+        <div class="desktop-nav nav-links"><a href="/">Home</a><a href="/about/">About</a><a href="/projects/">Projects</a><a href="/homelab/">Homelab</a><a href="/articles/">Articles</a><a href="/quick-bits/">Quick Bits</a><a href="/papers/">Papers</a><a href="/contact/">Contact</a><a href="/aifree/">AI Free</a></div>
+    </nav>
+    <main class="article-page">
+        <p><a href="/quick-bits/">Back to Quick Bits</a></p>
+        <article>
+            <header class="article-header">
+                <p class="paper-card__category">Homelab / Networking / Packet Analysis</p>
+                <h1>Finally Using My Packet Squirrel</h1>
+                <p class="paper-card__meta"><span>Status: Informational</span><time datetime="2026-12-16">December 16, 2026</time></p>
+            </header>
+            <section aria-labelledby="what-i-saw">
+                <h2 id="what-i-saw">What I Saw</h2>
+                <p>At DEF CON, I made a bit of an impulse purchase: a Hak5 Packet Squirrel Mark II. Until recently, it had mostly been sitting around collecting dust. While investigating two Apple AirPort Extreme routers I picked up at Goodwill, I realized I finally had a good reason to use it.</p>
+                <p>I wanted to observe ordinary network traffic to and from my own lab equipment without relying entirely on captures from my Raspberry Pi. The Squirrel has two Ethernet ports, a USB-A port for storage, USB-C power, and a physical switch for selecting payloads. What surprised me most, though, was how much of a little Linux computer it actually was.</p>
+            </section>
+            <section aria-labelledby="investigation">
+                <h2 id="investigation">Investigation</h2>
+                <p>After exploring the web interface, I found terminal access and started looking at the hardware and operating system. Some of the information I collected from the device is below:</p>
+                <div class="table-scroll" role="region" aria-label="Packet Squirrel system information" tabindex="0">
+                    <table>
+                        <thead><tr><th scope="col">Component</th><th scope="col">Observed on my device</th></tr></thead>
+                        <tbody>
+                            <tr><th scope="row">Model</th><td>Hak5 Packet Squirrel Mark II</td></tr>
+                            <tr><th scope="row">System-on-chip</th><td>MediaTek MT7628AN</td></tr>
+                            <tr><th scope="row">Processor</th><td>MIPS 24KEc, single core</td></tr>
+                            <tr><th scope="row">Operating system</th><td>OpenWrt 22.03.0</td></tr>
+                            <tr><th scope="row">Linux kernel</th><td>5.10.138</td></tr>
+                            <tr><th scope="row">Usable RAM</th><td>56 MiB reported</td></tr>
+                            <tr><th scope="row">USB storage</th><td>28.9 GiB, approximately 28.8 GiB available</td></tr>
+                            <tr><th scope="row">Capture utility</th><td><code>tcpdump</code>, already installed</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>The device doesn't have much writable internal storage, but my USB drive gave it plenty of room for the small captures I had in mind. Before trying anything more complicated, I tested whether the device could record a simple ping exchange on its management network and save the resulting PCAP to USB.</p>
+                <pre tabindex="0"><code>20 packets captured
+20 packets received by filter
+0 packets dropped by kernel</code></pre>
+                <p>The saved file was 1.8 KiB. Reading it back showed ten ICMP echo requests and their ten corresponding replies. That confirmed the basic capture and storage functionality for this test. It did not establish whether the device could capture every packet under a heavy network load, but it was a good starting point.</p>
+            </section>
+            <section aria-labelledby="what-it-turned-out-to-be">
+                <h2 id="what-it-turned-out-to-be">What It Turned Out to Be</h2>
+                <p>With the capture test working, I used the Squirrel during my AirPort research. I was hoping to see something interesting in the traffic generated by the old routers. As it turns out, most of what I found was fairly ordinary (boring).</p>
+                <p>The captures contained DHCP traffic, multicast DNS (mDNS), and repeated DNS requests for <code>time.apple.com</code>. The isolated network did not have internet access during the baseline tests, and the time-server lookups were not succeeding.</p>
+                <p>One later capture unexpectedly led me back to another project in my homelab: the Suricata monitoring dashboard. I had been seeing a large number of STUN alerts, and examining the traffic helped me associate them with my own Tailscale VPN. That investigation became a separate Quick Bit <a href="../tailscale-stun-alerts/">here!</a>.</p>
+                <p>I didn't discover a new vulnerability in the AirPorts through these captures. What I did discover was that having another vantage point on my network was useful, even when the packets themselves weren't especially exciting.</p>
+            </section>
+            <section aria-labelledby="why-it-mattered">
+                <h2 id="why-it-mattered">Why It Mattered</h2>
+                <p>I've spent quite a bit of time building up my homelab's network monitoring capabilities, especially with Suricata and my managed switch. The Packet Squirrel gives me another portable option when I want to examine a small, controlled portion of my own network.</p>
+                <p>The exercise also reinforced the importance of defining what I want to observe, checking the capture point, validating the resulting file, and establishing a baseline before drawing conclusions. A quiet capture isn't proof that a device never communicates, just as a busy capture isn't proof that something malicious is happening.</p>
+                <p>Going forward, I'd like to use it to collect baseline traffic from more of my legacy networking equipment, compare captures before and after configuration changes, and cross-check observations against my IDS.</p>
+                <p>Not bad for something I bought on a whim at DEF CON!</p>
+            </section>
+        </article>
+        <p><a href="/quick-bits/">Back to Quick Bits</a></p>
+    </main>
+</body>
+</html>
