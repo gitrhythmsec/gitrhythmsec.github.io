@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <title>WSL</title>
+        <link rel="stylesheet" href="./style.css">
+    </head>
+    <body>
+        <div class="body">
+            <div id="nav1">
+                <a href="index.html">Go home</a>
+            </div>
+            <div class="content">
+                <h1>Windows Subsystem for Linux</h1><br>
+                <p>I wanted to make a brief note about Windows Subsystem for Linux (WSL) and how I use it in my lab. I was trying to run hashcat on my Pi 5 since I had a handshake between the Pi and my lab router. After installing hashcat and curling a new copy of rockyou.txt, I saw it was getting about 2750 H/s, estimated over 1.5 hours, but I knew I have better hardware than that.</p>
+                <p>My first thought was a Kali VM on my more powerful machine, so I fought VMware and HyperV for at least 2 hours. Between shared folder, network, and broken sign in (?) issues, I remembered that Windows added WSL support a while ago. With a quick "wsl --install", I had Ubuntu running on my Windows install!</p>
+                <img src="./resources/bootwsl.png" alt="WSL install photo">
+                <p>It has the whole native Linux filesystem, and even has the Windows filesystem at "/mnt/c", so system32 is at "/mnt/c/WINDOWS/system32". From there, I took the massive wordlist and hashcat was up to something like 55,000 H/s. Now I can process rockyou.txt in 3 ish minutes!</p>
+                <p>This has just been the beginning of the tool I was missing right under my nose. In my professional experience, along with everything in my homelab, I have lived in an SSH session to a Linux box. Now I am able to use all of the tools and environment I am comfortable with on my Windows machine as well. I just hope this doesn't open too much attack surface lol.</p>
+            </div>
+        </div>
+    </body>
+</html>
+
+

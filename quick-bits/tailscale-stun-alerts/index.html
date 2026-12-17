@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>The Thousands of STUN Alerts That Were My Own VPN - Quick Bits - Colton H.</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <nav aria-label="Main navigation">
+        <details class="mobile-nav">
+            <summary><span aria-hidden="true">☰</span> Menu</summary>
+            <div class="nav-links"><a href="/">Home</a><a href="/about/">About</a><a href="/projects/">Projects</a><a href="/homelab/">Homelab</a><a href="/articles/">Articles</a><a href="/quick-bits/">Quick Bits</a><a href="/papers/">Papers</a><a href="/contact/">Contact</a><a href="/aifree/">AI Free</a></div>
+        </details>
+        <div class="desktop-nav nav-links"><a href="/">Home</a><a href="/about/">About</a><a href="/projects/">Projects</a><a href="/homelab/">Homelab</a><a href="/articles/">Articles</a><a href="/quick-bits/">Quick Bits</a><a href="/papers/">Papers</a><a href="/contact/">Contact</a><a href="/aifree/">AI Free</a></div>
+    </nav>
+    <main class="article-page">
+        <p><a href="/quick-bits/">Back to Quick Bits</a></p>
+        <article>
+            <header class="article-header">
+                <p class="paper-card__category">Security / Network Investigation / IDS</p>
+                <h1>The Thousands of STUN Alerts That Were My Own VPN</h1>
+                <p class="paper-card__meta"><span>Status: Investigating</span><time datetime="2026-12-09">December 9, 2026</time></p>
+            </header>
+            <section aria-labelledby="what-i-saw">
+                <h2 id="what-i-saw">What I Saw</h2>
+                <p>For quite some time, my Windows computer has been generating an absurd number of STUN alerts in Suricata. There were so many of them that I ended up changing how WatcherDash grouped alerts so that I could actually see other things happening on my network. I knew STUN was a normal networking protocol, but I hadn&#x27;t definitively attributed all that traffic to a specific application.</p>
+                <p>Fast forward to an entirely unrelated investigation involving two old Apple AirPort routers from Goodwill. I finally dug out the Hak5 Packet Squirrel Mark II I bought at DEFCON and started collecting traffic. I gave the Squirrel a little time to get going before starting my intended test, which turned out to be a very good decision.</p>
+            </section>
+            <section aria-labelledby="investigation">
+                <h2 id="investigation">Investigation</h2>
+                <p>While reviewing the capture, I noticed a large amount of UDP traffic using ports 41641 and 3478. The capture contained the following:</p>
+                <div class="table-scroll" role="region" aria-label="STUN capture observations" tabindex="0">
+                    <table>
+                        <thead><tr><th scope="col">Observation</th><th scope="col">Result</th></tr></thead>
+                        <tbody>
+                            <tr><td>STUN Binding Requests</td><td>5,110</td></tr>
+                            <tr><td>Unique destination IPv4 addresses</td><td>81</td></tr>
+                            <tr><td>Source UDP port</td><td>41641</td></tr>
+                            <tr><td>Destination UDP port</td><td>3478</td></tr>
+                            <tr><td>Source host</td><td>piReaper (10.0.1.2 on the test network)</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>The STUN messages were identifiable by their protocol header, not just their port numbers. These were packets from the Raspberry Pi, not my Windows computer, but they reminded me of the traffic I had been seeing in WatcherDash.</p>
+                <p>STUN (Session Traversal Utilities for NAT) allows a client to discover how its connection appears to a server outside its local network. This is particularly useful when establishing direct connections between devices behind NAT. According to <a href="https://tailscale.com/docs/reference/faq/firewall-ports" target="_blank">Tailscale&#x27;s documentation</a>, its client uses UDP 3478 for STUN communication with DERP servers and defaults to UDP 41641 for direct WireGuard traffic. That matched what I was seeing.</p>
+                <p>I went over to my Windows computer and checked which process owned UDP port 41641 using PowerShell:</p>
+                <pre tabindex="0"><code>Get-NetUDPEndpoint -LocalPort 41641 | Select-Object LocalAddress, LocalPort, OwningProcess
+Get-Process -Id 8324</code></pre>
+                <p>The first command returned PID 8324 for both the IPv4 and IPv6 endpoints. The second command returned the following process name:</p>
+                <pre tabindex="0"><code>LocalAddress  LocalPort  OwningProcess
+------------  ---------  -------------
+::            41641      8324
+0.0.0.0       41641      8324
+
+Id    ProcessName
+--    -----------
+8324  tailscaled</code></pre>
+                <p>There it was. After all that noise in WatcherDash, the process listening on the familiar port was Tailscale.</p>
+            </section>
+            <section aria-labelledby="what-it-turned-out-to-be">
+                <h2 id="what-it-turned-out-to-be">What It Turned Out to Be</h2>
+                <p>Tailscale is the likely source of a substantial portion of the STUN alerts I have been seeing. The Raspberry Pi capture matched its documented network behavior, and the Windows endpoint investigation independently confirmed that <code>tailscaled</code> owned the corresponding local port.</p>
+                <p>That does not prove every historical STUN alert was caused by Tailscale. Other applications use STUN too, and the capture and Windows process check were performed on different machines. My next step is to compare the rate of new Suricata alerts while Tailscale is connected, disconnected, and reconnected on the Windows computer.</p>
+            </section>
+            <section aria-labelledby="why-it-mattered">
+                <h2 id="why-it-mattered">Why It Mattered</h2>
+                <p>The funny part is that I wasn&#x27;t even investigating Tailscale. I was playing with old routers from Goodwill and accidentally captured traffic that helped explain a problem I had been dealing with for quite some time.</p>
+                <p>This was a good reminder that a large number of alerts doesn&#x27;t necessarily mean a large number of security incidents. It was also a useful exercise in correlating packet-level evidence, vendor documentation, and endpoint process information rather than relying on port numbers alone.</p>
+                <p>Once I finish validating the alerts, I would like to categorize known Tailscale activity separately in WatcherDash without losing visibility into other STUN traffic.</p>
+                <p>I guess that impulse purchase at DEFCON really paid off!</p>
+            </section>
+        </article>
+        <p><a href="/quick-bits/">Back to Quick Bits</a></p>
+    </main>
+</body>
+</html>

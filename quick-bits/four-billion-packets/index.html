@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Did My Router Really Send Four Billion Packets? - Quick Bits - Colton H.</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <nav aria-label="Main navigation">
+        <details class="mobile-nav">
+            <summary><span aria-hidden="true">☰</span> Menu</summary>
+            <div class="nav-links"><a href="/">Home</a><a href="/about/">About</a><a href="/projects/">Projects</a><a href="/homelab/">Homelab</a><a href="/articles/">Articles</a><a href="/quick-bits/">Quick Bits</a><a href="/papers/">Papers</a><a href="/contact/">Contact</a><a href="/aifree/">AI Free</a></div>
+        </details>
+        <div class="desktop-nav nav-links"><a href="/">Home</a><a href="/about/">About</a><a href="/projects/">Projects</a><a href="/homelab/">Homelab</a><a href="/articles/">Articles</a><a href="/quick-bits/">Quick Bits</a><a href="/papers/">Papers</a><a href="/contact/">Contact</a><a href="/aifree/">AI Free</a></div>
+    </nav>
+    <main class="article-page">
+        <p><a href="/quick-bits/">Back to Quick Bits</a></p>
+        <article>
+            <header class="article-header">
+                <p class="paper-card__category">Networking / SNMP / Troubleshooting</p>
+                <h1>Did My Router Really Send Four Billion Packets?</h1>
+                <p class="paper-card__meta"><span>Status: Informational</span><time datetime="2026-12-16">December 16, 2026</time></p>
+            </header>
+            <section aria-labelledby="what-i-saw">
+                <h2 id="what-i-saw">What I Saw</h2>
+                <p>While investigating two Apple AirPort Extreme routers I picked up at Goodwill, I collected 477 lines of SNMP output from one of them, an A1408 running firmware 7.6. The router was connected to my isolated test network, and a couple of numbers in the results caught my attention.</p>
+                <pre tabindex="0"><code>.1.3.6.1.2.1.2.2.1.17.6 = Counter32: 4294967104
+.1.3.6.1.2.1.2.2.1.17.7 = Counter32: 4294967103</code></pre>
+                <p>Over four billion outgoing unicast packets on each of two wireless interfaces? The SNMP agent also reported an uptime of just 1 hour, 18 minutes, and 43 seconds. That uptime is not necessarily the router's entire uptime, but the numbers were suspicious enough to warrant a closer look.</p>
+            </section>
+            <section aria-labelledby="investigation">
+                <h2 id="investigation">Investigation</h2>
+                <p>I matched the object identifiers (OIDs) against the standard interface MIB and compared the values with other statistics from the same SNMP walk. Interface indices 6 and 7 corresponded to <code>wlan0</code> and <code>wlan1</code>.</p>
+                <div class="table-scroll" role="region" aria-label="Wireless interface counter comparison" tabindex="0">
+                    <table>
+                        <thead><tr><th scope="col">Counter</th><th scope="col">wlan0</th><th scope="col">wlan1</th></tr></thead>
+                        <tbody>
+                            <tr><th scope="row"><code>ifOutUcastPkts</code> (unicast packet requests)</th><td>4,294,967,104</td><td>4,294,967,103</td></tr>
+                            <tr><th scope="row"><code>ifOutNUcastPkts</code> (non-unicast packet requests)</th><td>192</td><td>193</td></tr>
+                            <tr><th scope="row"><code>ifOutOctets</code> (outgoing bytes)</th><td>39,901</td><td>39,988</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p>The byte counters were surprisingly small compared with the packet counters. This was a useful clue, although the byte counters are also 32-bit and can wrap independently. The packet counters describe requests for transmission and do not necessarily represent successfully transmitted packets.</p>
+                <p>The more interesting clue was the data type. A <code>Counter32</code> can represent 2<sup>32</sup> different unsigned values, from zero to 4,294,967,295. When a normally increasing counter exceeds that maximum, it rolls back to zero.</p>
+                <p>Subtracting the reported unicast values from 2<sup>32</sup> gave me something much more interesting than the original numbers:</p>
+                <pre tabindex="0"><code>4,294,967,296 - 4,294,967,104 = 192
+4,294,967,296 - 4,294,967,103 = 193</code></pre>
+                <p>Those are exactly the non-unicast packet counts for the corresponding interfaces. Both pairs add up to 2<sup>32</sup>, or zero when expressed using 32-bit unsigned modular arithmetic. That is a much more compelling pattern than two unusually large numbers on their own.</p>
+            </section>
+            <section aria-labelledby="what-it-turned-out-to-be">
+                <h2 id="what-it-turned-out-to-be">What It Turned Out to Be</h2>
+                <p>The results are consistent with an unsigned integer underflow in the device's packet accounting or in the way those statistics are reported through SNMP. For example, if a hypothetical 32-bit unsigned calculation subtracted 192 from zero, its resulting representation would be 4,294,967,104. Subtracting 193 would produce 4,294,967,103.</p>
+                <p>That would explain both readings without requiring billions of packets to have crossed either interface. Unlike ordinary counter rollover, which occurs as a counter increases past its upper limit, an underflow occurs when a calculation goes below its lower limit.</p>
+                <p>I have not inspected the firmware implementation or measured the counters over successive intervals, so I cannot establish exactly where the values originated. They might reflect a calculation error, an inconsistency between underlying statistics, or some other reporting behavior. This was an observed anomaly, not a confirmed firmware bug or security vulnerability.</p>
+            </section>
+            <section aria-labelledby="why-it-mattered">
+                <h2 id="why-it-mattered">Why It Mattered</h2>
+                <p>One of the things I've been working on in my homelab is collecting and interpreting network telemetry. It is easy to assume that a statistic returned by a device must be accurate, especially when it comes from an established monitoring protocol.</p>
+                <p>If a monitoring system treated these readings as genuine traffic totals, it could produce misleading graphs or alerts. A better approach would be to collect multiple readings, account for counter rollover and resets, and compare the resulting rates with independent observations such as packet captures.</p>
+                <p>This investigation was a nice reminder that understanding the data type behind a statistic can be just as important as understanding the statistic itself. Sometimes the most interesting part of an SNMP response isn't what a number says, but how it got there.</p>
+            </section>
+            <section aria-labelledby="references">
+                <h2 id="references">References</h2>
+                <ul>
+                    <li><a href="https://www.rfc-editor.org/rfc/rfc2578.html#section-7.1.6" target="_blank">RFC 2578, Section 7.1.6 — Counter32</a></li>
+                    <li><a href="https://www.rfc-editor.org/rfc/rfc2863.html" target="_blank">RFC 2863 — The Interfaces Group MIB</a></li>
+                </ul>
+            </section>
+        </article>
+        <p><a href="/quick-bits/">Back to Quick Bits</a></p>
+    </main>
+</body>
+</html>
